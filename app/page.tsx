@@ -5,150 +5,226 @@ import { Sidebar, AnalysisInput } from "@/components/dashboard/sidebar"
 import { ReadinessGauge } from "@/components/dashboard/readiness-gauge"
 import { SkillCards } from "@/components/dashboard/skill-cards"
 import { LearningRoadmap } from "@/components/dashboard/learning-roadmap"
-import { Sparkles, TrendingUp, Target, BookOpen, AlertCircle } from "lucide-react"
+import { Sparkles, TrendingUp, Target, BookOpen, AlertCircle, GraduationCap } from "lucide-react"
 
-// Skill database based on career roles
-const careerSkillsDatabase: Record<string, { required: string[], nice: string[] }> = {
-  "full stack developer": {
-    required: ["JavaScript", "TypeScript", "React", "Node.js", "SQL", "REST APIs", "Git", "HTML/CSS", "System Design", "Docker"],
-    nice: ["GraphQL", "Kubernetes", "AWS/GCP", "CI/CD", "Redis", "MongoDB", "Testing", "Agile"]
+// Skills required for each engineering stream for placement
+const streamSkillsDatabase: Record<string, { core: string[], technical: string[], soft: string[] }> = {
+  cse: {
+    core: ["Data Structures", "Algorithms", "Operating Systems", "Database Management", "Computer Networks", "Object-Oriented Programming"],
+    technical: ["Python", "Java", "C++", "SQL", "Git", "REST APIs", "Web Development", "JavaScript", "React", "Node.js", "System Design", "Cloud Computing"],
+    soft: ["Problem Solving", "Communication", "Team Collaboration", "Time Management"]
   },
-  "frontend developer": {
-    required: ["JavaScript", "TypeScript", "React", "HTML/CSS", "CSS Frameworks", "Git", "Responsive Design", "Web Performance"],
-    nice: ["Vue.js", "Next.js", "Testing", "Accessibility", "Animation", "Figma", "GraphQL"]
+  it: {
+    core: ["Data Structures", "Algorithms", "Database Management", "Computer Networks", "Software Engineering", "Web Technologies"],
+    technical: ["Python", "Java", "JavaScript", "SQL", "HTML/CSS", "React", "Node.js", "Git", "REST APIs", "Cloud Computing", "DevOps Basics"],
+    soft: ["Problem Solving", "Communication", "Team Collaboration", "Project Management"]
   },
-  "backend developer": {
-    required: ["Node.js", "Python", "SQL", "REST APIs", "Database Design", "Git", "Authentication", "System Design"],
-    nice: ["GraphQL", "Docker", "Kubernetes", "Message Queues", "Caching", "Microservices", "AWS/GCP"]
+  ece: {
+    core: ["Digital Electronics", "Signals & Systems", "Communication Systems", "Microprocessors", "VLSI Design", "Embedded Systems"],
+    technical: ["C", "C++", "Python", "MATLAB", "Verilog", "Arduino", "PCB Design", "Signal Processing", "IoT"],
+    soft: ["Problem Solving", "Analytical Thinking", "Technical Documentation", "Team Collaboration"]
   },
-  "data scientist": {
-    required: ["Python", "Machine Learning", "Statistics", "SQL", "Data Visualization", "Pandas", "NumPy", "Jupyter"],
-    nice: ["Deep Learning", "TensorFlow", "PyTorch", "Big Data", "A/B Testing", "Feature Engineering", "Cloud ML"]
+  eee: {
+    core: ["Power Systems", "Control Systems", "Electrical Machines", "Power Electronics", "Circuit Analysis", "Instrumentation"],
+    technical: ["MATLAB", "Simulink", "PLC Programming", "AutoCAD Electrical", "Python", "C", "Embedded Systems"],
+    soft: ["Problem Solving", "Safety Awareness", "Technical Documentation", "Team Collaboration"]
   },
-  "devops engineer": {
-    required: ["Linux", "Docker", "Kubernetes", "CI/CD", "AWS/GCP/Azure", "Git", "Scripting", "Monitoring"],
-    nice: ["Terraform", "Ansible", "Security", "Networking", "Service Mesh", "GitOps", "SRE Practices"]
+  mech: {
+    core: ["Thermodynamics", "Fluid Mechanics", "Manufacturing Processes", "Machine Design", "Heat Transfer", "Material Science"],
+    technical: ["AutoCAD", "SolidWorks", "CATIA", "ANSYS", "MATLAB", "CNC Programming", "3D Printing", "Python"],
+    soft: ["Problem Solving", "Technical Drawing", "Team Collaboration", "Project Management"]
   },
-  "mobile developer": {
-    required: ["React Native", "JavaScript", "Mobile UI/UX", "REST APIs", "Git", "App Store Deployment", "State Management"],
-    nice: ["Swift", "Kotlin", "Flutter", "Firebase", "Push Notifications", "Offline Storage", "Performance"]
+  civil: {
+    core: ["Structural Analysis", "Geotechnical Engineering", "Transportation Engineering", "Environmental Engineering", "Surveying", "Construction Management"],
+    technical: ["AutoCAD", "STAAD Pro", "Revit", "Primavera", "MS Project", "GIS", "ETABS"],
+    soft: ["Problem Solving", "Site Management", "Team Collaboration", "Communication"]
   },
-  "machine learning engineer": {
-    required: ["Python", "Machine Learning", "Deep Learning", "TensorFlow/PyTorch", "MLOps", "Data Processing", "Statistics"],
-    nice: ["Kubernetes", "Model Optimization", "Feature Stores", "A/B Testing", "Cloud ML", "Computer Vision", "NLP"]
+  aiml: {
+    core: ["Machine Learning", "Deep Learning", "Data Structures", "Algorithms", "Statistics", "Linear Algebra", "Probability"],
+    technical: ["Python", "TensorFlow", "PyTorch", "Scikit-learn", "Pandas", "NumPy", "SQL", "Computer Vision", "NLP", "MLOps", "Git"],
+    soft: ["Problem Solving", "Research Skills", "Communication", "Critical Thinking"]
+  },
+  data: {
+    core: ["Statistics", "Data Analysis", "Machine Learning", "Database Management", "Data Visualization", "Big Data"],
+    technical: ["Python", "SQL", "R", "Pandas", "NumPy", "Tableau", "Power BI", "Apache Spark", "Hadoop", "Excel", "Git"],
+    soft: ["Problem Solving", "Communication", "Business Acumen", "Storytelling with Data"]
   },
 }
 
-// Simulated user skills (in a real app, this would come from resume parsing or GitHub analysis)
-const simulateUserSkills = (githubUsername: string, hasResume: boolean) => {
-  // Base skills everyone has
-  const baseSkills = ["Git", "HTML/CSS"]
-  
-  // Add more skills based on inputs
-  const additionalSkills: string[] = []
-  
-  if (githubUsername) {
-    additionalSkills.push("JavaScript", "React", "Node.js", "TypeScript")
-  }
-  
-  if (hasResume) {
-    additionalSkills.push("SQL", "REST APIs", "Agile")
-  }
-  
-  // Randomly add some skills to make it realistic
-  const randomSkills = ["Python", "Testing", "Docker", "MongoDB", "Firebase"]
-  const randomCount = Math.floor(Math.random() * 3) + 1
-  for (let i = 0; i < randomCount; i++) {
-    additionalSkills.push(randomSkills[i])
-  }
-  
-  return [...new Set([...baseSkills, ...additionalSkills])]
+const streamLabels: Record<string, string> = {
+  cse: "Computer Science Engineering",
+  it: "Information Technology",
+  ece: "Electronics & Communication",
+  eee: "Electrical & Electronics",
+  mech: "Mechanical Engineering",
+  civil: "Civil Engineering",
+  aiml: "AI & Machine Learning",
+  data: "Data Science",
 }
 
 // Generate analysis results based on inputs
 function generateAnalysis(input: AnalysisInput) {
-  const normalizedRole = input.careerRole.toLowerCase().trim()
+  const streamData = streamSkillsDatabase[input.engineeringStream] || streamSkillsDatabase.cse
   
-  // Find matching career or use default
-  let careerData = careerSkillsDatabase["full stack developer"]
-  for (const [key, value] of Object.entries(careerSkillsDatabase)) {
-    if (normalizedRole.includes(key) || key.includes(normalizedRole)) {
-      careerData = value
-      break
-    }
-  }
+  // All required skills for this stream
+  const allRequiredSkills = [...streamData.core, ...streamData.technical, ...streamData.soft]
   
-  // Get user's simulated skills
-  const userSkills = simulateUserSkills(input.githubUsername, !!input.resumeFile)
+  // Normalize user skills for comparison
+  const normalizedUserSkills = input.skills.map(s => s.toLowerCase().trim())
   
-  // Calculate matched and missing skills
-  const allRequiredSkills = [...careerData.required, ...careerData.nice]
+  // Find matched skills
+  const matchedSkills = allRequiredSkills
+    .filter(skill => 
+      normalizedUserSkills.some(userSkill => 
+        skill.toLowerCase().includes(userSkill) || 
+        userSkill.includes(skill.toLowerCase())
+      )
+    )
+    .map(skill => {
+      // Determine proficiency level based on whether it's core, technical, or soft
+      const isCore = streamData.core.includes(skill)
+      const isTechnical = streamData.technical.includes(skill)
+      let level: "advanced" | "intermediate" | "beginner"
+      if (isCore) {
+        level = Math.random() > 0.3 ? "advanced" : "intermediate"
+      } else if (isTechnical) {
+        level = Math.random() > 0.5 ? "intermediate" : "beginner"
+      } else {
+        level = "intermediate"
+      }
+      return { name: skill, level }
+    })
   
-  const matchedSkills = userSkills
-    .filter(skill => allRequiredSkills.some(req => req.toLowerCase() === skill.toLowerCase()))
-    .map(skill => ({
-      name: skill,
-      level: (Math.random() > 0.5 ? "advanced" : Math.random() > 0.3 ? "intermediate" : "beginner") as "advanced" | "intermediate" | "beginner"
-    }))
-  
-  const missingSkills = careerData.required
-    .filter(skill => !userSkills.some(us => us.toLowerCase() === skill.toLowerCase()))
-    .map((skill, i) => ({
-      name: skill,
-      priority: (i < 3 ? "high" : i < 6 ? "medium" : "low") as "high" | "medium" | "low"
-    }))
-  
-  // Add some nice-to-have skills as low priority
-  const niceMissing = careerData.nice
-    .filter(skill => !userSkills.some(us => us.toLowerCase() === skill.toLowerCase()))
-    .slice(0, 3)
-    .map(skill => ({
-      name: skill,
-      priority: "low" as const
-    }))
+  // Find missing skills
+  const missingSkills = allRequiredSkills
+    .filter(skill => 
+      !normalizedUserSkills.some(userSkill => 
+        skill.toLowerCase().includes(userSkill) || 
+        userSkill.includes(skill.toLowerCase())
+      )
+    )
+    .map((skill, index) => {
+      // Prioritize core skills, then technical
+      const isCore = streamData.core.includes(skill)
+      const isTechnical = streamData.technical.includes(skill)
+      let priority: "high" | "medium" | "low"
+      if (isCore) {
+        priority = "high"
+      } else if (isTechnical && index < 5) {
+        priority = "medium"
+      } else {
+        priority = "low"
+      }
+      return { name: skill, priority }
+    })
+    // Sort by priority
+    .sort((a, b) => {
+      const priorityOrder = { high: 0, medium: 1, low: 2 }
+      return priorityOrder[a.priority] - priorityOrder[b.priority]
+    })
   
   // Calculate readiness score
-  const totalRequired = careerData.required.length
-  const matchedRequired = matchedSkills.filter(s => 
-    careerData.required.some(r => r.toLowerCase() === s.name.toLowerCase())
-  ).length
-  const readinessScore = Math.min(95, Math.round((matchedRequired / totalRequired) * 100) + (input.githubUsername ? 10 : 0) + (input.resumeFile ? 10 : 0))
+  // Base score from skill match percentage (60% weight)
+  const skillMatchPercentage = (matchedSkills.length / allRequiredSkills.length) * 100
+  const skillScore = skillMatchPercentage * 0.6
   
-  // Generate learning roadmap
-  const roadmap = missingSkills.slice(0, 4).map((skill, index) => ({
+  // CGPA score (25% weight) - normalized to 100
+  const cgpaScore = (input.cgpa / 10) * 100 * 0.25
+  
+  // Bonus for GitHub and resume (15% weight)
+  let bonusScore = 0
+  if (input.githubUsername) bonusScore += 7.5
+  if (input.resumeFile) bonusScore += 7.5
+  
+  const readinessScore = Math.min(95, Math.round(skillScore + cgpaScore + bonusScore))
+  
+  // Generate learning roadmap based on high and medium priority missing skills
+  const highPriorityMissing = missingSkills.filter(s => s.priority === "high").slice(0, 3)
+  const mediumPriorityMissing = missingSkills.filter(s => s.priority === "medium").slice(0, 2)
+  
+  const roadmapItems = [...highPriorityMissing, ...mediumPriorityMissing].map((skill, index) => ({
     id: String(index + 1),
-    title: `Learn ${skill.name}`,
-    description: `Master ${skill.name} through hands-on projects and practice`,
-    duration: `${Math.floor(Math.random() * 3) + 2} weeks`,
-    type: (index === 0 ? "course" : index === 1 ? "project" : index === 2 ? "certification" : "practice") as "course" | "project" | "certification" | "practice",
+    title: `Master ${skill.name}`,
+    description: getSkillDescription(skill.name, input.engineeringStream),
+    duration: skill.priority === "high" ? "3-4 weeks" : "2-3 weeks",
+    type: getSkillType(skill.name) as "course" | "project" | "certification" | "practice",
     status: (index === 0 ? "current" : "upcoming") as "completed" | "current" | "upcoming",
-    resources: [
-      { name: `${skill.name} Documentation`, url: "#" },
-      { name: `${skill.name} Tutorial`, url: "#" },
-    ]
+    resources: getSkillResources(skill.name)
   }))
   
-  // Add a practice item at the end
-  roadmap.push({
-    id: String(roadmap.length + 1),
-    title: "Technical Interview Prep",
-    description: `Practice ${input.careerRole} interview questions and system design`,
-    duration: "2 weeks",
+  // Add interview prep at the end
+  roadmapItems.push({
+    id: String(roadmapItems.length + 1),
+    title: "Technical Interview Preparation",
+    description: `Practice ${streamLabels[input.engineeringStream]} interview questions, coding challenges, and mock interviews`,
+    duration: "2-3 weeks",
     type: "practice",
     status: "upcoming",
     resources: [
-      { name: "Interview Patterns", url: "#" },
-      { name: "Mock Interviews", url: "#" },
+      { name: "LeetCode Practice", url: "https://leetcode.com" },
+      { name: "InterviewBit", url: "https://interviewbit.com" },
     ]
   })
   
+  const estimatedWeeks = highPriorityMissing.length * 4 + mediumPriorityMissing.length * 2 + 3
+  
   return {
     matchedSkills,
-    missingSkills: [...missingSkills, ...niceMissing],
+    missingSkills,
     readinessScore,
-    roadmap,
-    estimatedWeeks: missingSkills.length * 2 + 4
+    roadmap: roadmapItems,
+    estimatedWeeks
   }
+}
+
+function getSkillDescription(skill: string, stream: string): string {
+  const descriptions: Record<string, string> = {
+    "Data Structures": "Learn arrays, linked lists, trees, graphs, and hash tables with practical implementations",
+    "Algorithms": "Master sorting, searching, dynamic programming, and graph algorithms",
+    "Machine Learning": "Understand supervised, unsupervised learning, and model evaluation techniques",
+    "Deep Learning": "Build neural networks with TensorFlow/PyTorch for real-world applications",
+    "Python": "Master Python programming with focus on data manipulation and automation",
+    "SQL": "Learn database querying, joins, aggregations, and optimization techniques",
+    "System Design": "Understand scalable system architecture and design patterns",
+    "Git": "Master version control, branching strategies, and collaborative workflows",
+  }
+  return descriptions[skill] || `Build strong foundations in ${skill} with hands-on projects and real-world applications`
+}
+
+function getSkillType(skill: string): string {
+  const courses = ["Data Structures", "Algorithms", "Machine Learning", "Deep Learning", "Database Management"]
+  const projects = ["Python", "JavaScript", "React", "Node.js", "Web Development"]
+  const certifications = ["Cloud Computing", "AWS", "Azure", "DevOps", "Kubernetes"]
+  
+  if (courses.some(c => skill.includes(c))) return "course"
+  if (projects.some(p => skill.includes(p))) return "project"
+  if (certifications.some(c => skill.includes(c))) return "certification"
+  return "practice"
+}
+
+function getSkillResources(skill: string): { name: string; url: string }[] {
+  const resources: Record<string, { name: string; url: string }[]> = {
+    "Data Structures": [
+      { name: "GeeksforGeeks DSA", url: "https://geeksforgeeks.org" },
+      { name: "Visualgo", url: "https://visualgo.net" },
+    ],
+    "Algorithms": [
+      { name: "LeetCode", url: "https://leetcode.com" },
+      { name: "HackerRank", url: "https://hackerrank.com" },
+    ],
+    "Python": [
+      { name: "Python.org Docs", url: "https://docs.python.org" },
+      { name: "Real Python", url: "https://realpython.com" },
+    ],
+    "Machine Learning": [
+      { name: "Coursera ML Course", url: "https://coursera.org" },
+      { name: "Kaggle Learn", url: "https://kaggle.com/learn" },
+    ],
+  }
+  return resources[skill] || [
+    { name: `${skill} Documentation`, url: "#" },
+    { name: `${skill} Tutorials`, url: "#" },
+  ]
 }
 
 interface AnalysisResult {
@@ -170,12 +246,14 @@ interface AnalysisResult {
 export default function Dashboard() {
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null)
-  const [currentRole, setCurrentRole] = useState<string>("")
+  const [currentStream, setCurrentStream] = useState<string>("")
+  const [currentCgpa, setCurrentCgpa] = useState<number>(0)
   const [lastAnalyzed, setLastAnalyzed] = useState<Date | null>(null)
 
   const handleAnalyze = async (input: AnalysisInput) => {
     setIsAnalyzing(true)
-    setCurrentRole(input.careerRole)
+    setCurrentStream(input.engineeringStream)
+    setCurrentCgpa(input.cgpa)
     
     // Simulate API call delay
     await new Promise(resolve => setTimeout(resolve, 2000))
@@ -206,7 +284,13 @@ export default function Dashboard() {
             <div>
               <h1 className="text-2xl font-bold text-foreground">Skill Gap Analysis</h1>
               <p className="text-sm text-muted-foreground">
-                {currentRole ? `${currentRole} • Last analyzed ${formatLastAnalyzed()}` : "Enter your target role and click Analyze"}
+                {currentStream ? (
+                  <>
+                    {streamLabels[currentStream]} | CGPA: {currentCgpa.toFixed(2)} | Analyzed {formatLastAnalyzed()}
+                  </>
+                ) : (
+                  "Select your stream, add skills, and click Analyze"
+                )}
               </p>
             </div>
             <div className="flex items-center gap-4">
@@ -225,18 +309,21 @@ export default function Dashboard() {
             // Empty state
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
               <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-6">
-                <AlertCircle className="w-10 h-10 text-primary" />
+                <GraduationCap className="w-10 h-10 text-primary" />
               </div>
-              <h2 className="text-xl font-semibold text-foreground mb-2">No Analysis Yet</h2>
+              <h2 className="text-xl font-semibold text-foreground mb-2">Ready to Analyze Your Skills?</h2>
               <p className="text-muted-foreground max-w-md mb-6">
-                Enter your target career role in the sidebar and click &quot;Analyze Skills&quot; to get your personalized skill gap analysis and learning roadmap.
+                Select your engineering stream, enter your CGPA, and add the skills you have. 
+                We&apos;ll analyze your placement readiness and recommend skills to focus on.
               </p>
               <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-                <p>You can also optionally provide:</p>
-                <ul className="list-disc list-inside text-left">
-                  <li>Your resume for better skill detection</li>
-                  <li>GitHub username for code analysis</li>
-                  <li>API key for enhanced AI analysis</li>
+                <p className="font-medium text-foreground">How it works:</p>
+                <ul className="list-disc list-inside text-left space-y-1">
+                  <li>Select your engineering stream from the dropdown</li>
+                  <li>Enter your current CGPA (affects 25% of score)</li>
+                  <li>Add skills you already have (type and press Enter)</li>
+                  <li>Optionally add resume & GitHub for bonus points</li>
+                  <li>Click &quot;Analyze Skills&quot; to see results</li>
                 </ul>
               </div>
             </div>
@@ -296,8 +383,8 @@ export default function Dashboard() {
                 <div className="xl:col-span-1">
                   <div className="bg-card border border-border rounded-2xl overflow-hidden">
                     <div className="p-4 border-b border-border">
-                      <h3 className="font-semibold text-foreground">Readiness Score</h3>
-                      <p className="text-sm text-muted-foreground">Your placement readiness</p>
+                      <h3 className="font-semibold text-foreground">Placement Readiness</h3>
+                      <p className="text-sm text-muted-foreground">Based on skills & CGPA</p>
                     </div>
                     <ReadinessGauge score={isAnalyzing ? 0 : (analysisResult?.readinessScore || 0)} />
                     <div className="px-6 pb-6">
@@ -307,8 +394,9 @@ export default function Dashboard() {
                             "Calculating your readiness score..."
                           ) : analysisResult ? (
                             <>
-                              <span className="text-primary font-medium">{100 - analysisResult.readinessScore} points</span> needed to reach excellent readiness. 
-                              Focus on high-priority missing skills.
+                              Your score: <span className="text-primary font-medium">{analysisResult.readinessScore}%</span>. 
+                              Focus on high-priority missing skills to improve. 
+                              {analysisResult.readinessScore >= 70 ? " You're on track!" : " Keep learning!"}
                             </>
                           ) : (
                             "Run an analysis to see your score"
