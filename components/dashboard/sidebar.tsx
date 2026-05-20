@@ -12,7 +12,10 @@ import {
   Sparkles,
   Loader2,
   Plus,
-  X
+  X,
+  FileText,
+  CheckCircle2,
+  AlertCircle
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -26,6 +29,25 @@ export interface AnalysisInput {
   githubUsername: string
   apiKey: string
   resumeFile: File | null
+  resumeParsedData?: ResumeData | null
+  githubData?: GitHubData | null
+}
+
+interface ResumeData {
+  skills: Array<{ name: string; confidence: number }>
+  experience: { years: number | null; projects: number | null; internships: number | null }
+  education: { degree: string | null; branch: string | null; cgpa: number | null }
+  certifications: string[]
+  summary: string
+}
+
+interface GitHubData {
+  skillsDetected: Array<{ name: string; confidence: number; evidence: string }>
+  languages: Array<{ name: string; percentage: number; skill: string }>
+  frameworks: string[]
+  tools: string[]
+  stats: { totalRepos: number; totalStars: number; contributionLevel: string; topRepo: string | null }
+  summary: string
 }
 
 interface SidebarProps {
@@ -53,11 +75,147 @@ export function Sidebar({ onAnalyze, isAnalyzing }: SidebarProps) {
   const [apiKey, setApiKey] = useState("")
   const [resumeFile, setResumeFile] = useState<File | null>(null)
   const [showApiKey, setShowApiKey] = useState(false)
+  const [isParsingResume, setIsParsingResume] = useState(false)
+  const [resumeParseStatus, setResumeParseStatus] = useState<"idle" | "success" | "error">("idle")
+  const [resumeParsedData, setResumeParsedData] = useState<ResumeData | null>(null)
+  const [resumeParseError, setResumeParseError] = useState<string | null>(null)
+  const [isAnalyzingGithub, setIsAnalyzingGithub] = useState(false)
+  const [githubStatus, setGithubStatus] = useState<"idle" | "success" | "error">("idle")
+  const [githubData, setGithubData] = useState<GitHubData | null>(null)
+  const [githubError, setGithubError] = useState<string | null>(null)
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const extractTextFromFile = async (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = e.target?.result as string
+        resolve(text || "")
+      }
+      reader.onerror = () => reject(new Error("Failed to read file"))
+      reader.readAsText(file)
+    })
+  }
+
+  const parseResumeWithAI = async (file: File) => {
+    setIsParsingResume(true)
+    setResumeParseStatus("idle")
+    setResumeParseError(null)
+    
+    try {
+      const resumeText = await extractTextFromFile(file)
+      
+      if (!resumeText.trim()) {
+        throw new Error("Could not extract text from resume. Please try a different format.")
+      }
+
+      const response = await fetch("/api/parse-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeText })
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to parse resume")
+      }
+
+      const result = await response.json()
+      
+      if (result.success && result.data) {
+        setResumeParsedData(result.data)
+        setResumeParseStatus("success")
+        
+        const extractedSkills = result.data.skills
+          .filter((s: { confidence: number }) => s.confidence >= 60)
+          .map((s: { name: string }) => s.name)
+        
+        const newSkills = [...new Set([...skills, ...extractedSkills])]
+        setSkills(newSkills)
+        
+        if (result.data.education?.cgpa && !cgpa) {
+          setCgpa(result.data.education.cgpa.toString())
+        }
+        
+        if (result.data.education?.branch && !engineeringStream) {
+          const detectedBranch = result.data.education.branch.toLowerCase()
+          const matchedStream = engineeringStreams.find(s => 
+            s.label.toLowerCase().includes(detectedBranch) ||
+            detectedBranch.includes(s.value)
+          )
+          if (matchedStream) {
+            setEngineeringStream(matchedStream.value)
+          }
+        }
+      } else {
+        throw new Error(result.error || "Failed to parse resume")
+      }
+    } catch (error) {
+      console.error("Resume parsing error:", error)
+      setResumeParseStatus("error")
+      setResumeParseError(error instanceof Error ? error.message : "Failed to parse resume")
+    } finally {
+      setIsParsingResume(false)
+    }
+  }
+
+  const analyzeGitHub = async (username: string) => {
+    if (!username.trim()) return
+    
+    setIsAnalyzingGithub(true)
+    setGithubStatus("idle")
+    setGithubError(null)
+    
+    try {
+      const response = await fetch("/api/analyze-github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim() })
+      })
+
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || "Failed to analyze GitHub profile")
+      }
+
+      const result = await response.json()
+      
+      if (result.success && result.data) {
+        setGithubData(result.data)
+        setGithubStatus("success")
+        
+        // Extract high-confidence skills from GitHub
+        const githubSkills = result.data.skillsDetected
+          .filter((s: { confidence: number }) => s.confidence >= 70)
+          .map((s: { name: string }) => s.name)
+        
+        // Add frameworks and tools
+        const allGithubSkills = [...githubSkills, ...result.data.frameworks, ...result.data.tools]
+        
+        // Merge with existing skills
+        const newSkills = [...new Set([...skills, ...allGithubSkills])]
+        setSkills(newSkills)
+      } else {
+        throw new Error(result.error || "Failed to analyze GitHub")
+      }
+    } catch (error) {
+      console.error("GitHub analysis error:", error)
+      setGithubStatus("error")
+      setGithubError(error instanceof Error ? error.message : "Failed to analyze GitHub")
+    } finally {
+      setIsAnalyzingGithub(false)
+    }
+  }
+
+  const handleGithubBlur = () => {
+    if (githubUsername.trim() && githubStatus === "idle") {
+      analyzeGitHub(githubUsername)
+    }
+  }
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (file) {
       setResumeFile(file)
+      await parseResumeWithAI(file)
     }
   }
 
@@ -101,10 +259,12 @@ export function Sidebar({ onAnalyze, isAnalyzing }: SidebarProps) {
       githubUsername,
       apiKey,
       resumeFile,
+      resumeParsedData,
+      githubData,
     })
   }
 
-  const canAnalyze = engineeringStream && skills.length > 0 && cgpa
+  const canAnalyze = engineeringStream && skills.length > 0 && cgpa && !isParsingResume && !isAnalyzingGithub
 
   return (
     <aside className="w-80 min-h-screen bg-sidebar border-r border-sidebar-border p-6 flex flex-col overflow-y-auto">
@@ -165,10 +325,97 @@ export function Sidebar({ onAnalyze, isAnalyzing }: SidebarProps) {
           />
         </div>
 
+        {/* Resume Upload - Now with AI parsing */}
+        <div className="space-y-2">
+          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+            Resume Upload
+            {isParsingResume && (
+              <span className="text-primary animate-pulse flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Parsing...
+              </span>
+            )}
+          </Label>
+          <label 
+            className={cn(
+              "flex flex-col items-center justify-center w-full h-24 border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200",
+              "border-sidebar-border bg-sidebar-accent/50 hover:bg-sidebar-accent hover:border-primary/50",
+              resumeFile && resumeParseStatus === "success" && "border-emerald-500/50 bg-emerald-500/5",
+              resumeFile && resumeParseStatus === "error" && "border-rose-500/50 bg-rose-500/5",
+              isParsingResume && "animate-pulse"
+            )}
+          >
+            <div className="flex flex-col items-center justify-center py-3">
+              {isParsingResume ? (
+                <>
+                  <Loader2 className="w-6 h-6 mb-1 text-primary animate-spin" />
+                  <p className="text-xs text-primary font-medium">Extracting skills with AI...</p>
+                </>
+              ) : resumeFile ? (
+                <>
+                  <div className="flex items-center gap-2 mb-1">
+                    {resumeParseStatus === "success" ? (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                    ) : resumeParseStatus === "error" ? (
+                      <AlertCircle className="w-5 h-5 text-rose-500" />
+                    ) : (
+                      <FileText className="w-5 h-5 text-primary" />
+                    )}
+                  </div>
+                  <p className={cn(
+                    "text-xs font-medium truncate max-w-[200px]",
+                    resumeParseStatus === "success" ? "text-emerald-500" : 
+                    resumeParseStatus === "error" ? "text-rose-500" : "text-primary"
+                  )}>
+                    {resumeFile.name}
+                  </p>
+                  {resumeParseStatus === "success" && resumeParsedData && (
+                    <p className="text-xs text-emerald-500/80">
+                      {resumeParsedData.skills.length} skills extracted
+                    </p>
+                  )}
+                  {resumeParseStatus === "error" && (
+                    <p className="text-xs text-rose-500/80">{resumeParseError}</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Upload className="w-6 h-6 mb-1 text-muted-foreground" />
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium text-primary">Click to upload</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">PDF, DOC, TXT - AI will extract skills</p>
+                </>
+              )}
+            </div>
+            <input 
+              type="file" 
+              className="hidden" 
+              accept=".pdf,.doc,.docx,.txt"
+              onChange={handleFileChange}
+              disabled={isParsingResume}
+            />
+          </label>
+          {resumeParseStatus === "success" && resumeParsedData && (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
+              <p className="text-xs text-emerald-400 font-medium mb-1">AI Extracted from Resume:</p>
+              <p className="text-xs text-muted-foreground">{resumeParsedData.summary}</p>
+              {resumeParsedData.certifications.length > 0 && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Certifications: {resumeParsedData.certifications.join(", ")}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Skills Input */}
         <div className="space-y-2">
           <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
             Your Skills <span className="text-rose-400">*</span>
+            {resumeParseStatus === "success" && (
+              <span className="text-emerald-500 ml-2">(Resume skills added)</span>
+            )}
           </Label>
           <div className="flex gap-2">
             <Input
@@ -190,7 +437,7 @@ export function Sidebar({ onAnalyze, isAnalyzing }: SidebarProps) {
           
           {/* Skills Tags */}
           {skills.length > 0 && (
-            <div className="flex flex-wrap gap-2 mt-3">
+            <div className="flex flex-wrap gap-2 mt-3 max-h-32 overflow-y-auto">
               {skills.map((skill) => (
                 <span
                   key={skill}
@@ -213,54 +460,66 @@ export function Sidebar({ onAnalyze, isAnalyzing }: SidebarProps) {
           </p>
         </div>
 
-        {/* Resume Upload */}
-        <div className="space-y-2">
-          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Resume Upload
-          </Label>
-          <label 
-            className={cn(
-              "flex flex-col items-center justify-center w-full h-24 border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200",
-              "border-sidebar-border bg-sidebar-accent/50 hover:bg-sidebar-accent hover:border-primary/50",
-              resumeFile && "border-primary/50 bg-primary/5"
-            )}
-          >
-            <div className="flex flex-col items-center justify-center py-3">
-              <Upload className={cn("w-6 h-6 mb-1", resumeFile ? "text-primary" : "text-muted-foreground")} />
-              {resumeFile ? (
-                <p className="text-xs text-primary font-medium truncate max-w-[200px]">{resumeFile.name}</p>
-              ) : (
-                <>
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium text-primary">Click to upload</span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">PDF, DOC, DOCX</p>
-                </>
-              )}
-            </div>
-            <input 
-              type="file" 
-              className="hidden" 
-              accept=".pdf,.doc,.docx"
-              onChange={handleFileChange}
-            />
-          </label>
-        </div>
-
         {/* GitHub Username */}
         <div className="space-y-2">
-          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-2">
             GitHub Username
+            {isAnalyzingGithub && (
+              <span className="text-primary animate-pulse flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Scanning...
+              </span>
+            )}
           </Label>
           <div className="relative">
-            <Github className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Github className={cn(
+              "absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4",
+              githubStatus === "success" ? "text-emerald-500" :
+              githubStatus === "error" ? "text-rose-500" : "text-muted-foreground"
+            )} />
             <Input
               placeholder="e.g., johndev"
               value={githubUsername}
-              onChange={(e) => setGithubUsername(e.target.value)}
-              className="pl-10 bg-sidebar-accent border-sidebar-border text-sidebar-foreground placeholder:text-muted-foreground focus:ring-primary"
+              onChange={(e) => {
+                setGithubUsername(e.target.value)
+                setGithubStatus("idle")
+                setGithubData(null)
+              }}
+              onBlur={handleGithubBlur}
+              className={cn(
+                "pl-10 pr-10 bg-sidebar-accent border-sidebar-border text-sidebar-foreground placeholder:text-muted-foreground focus:ring-primary",
+                githubStatus === "success" && "border-emerald-500/50",
+                githubStatus === "error" && "border-rose-500/50"
+              )}
             />
+            {githubStatus === "success" && (
+              <CheckCircle2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-500" />
+            )}
+            {githubStatus === "error" && (
+              <AlertCircle className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-rose-500" />
+            )}
           </div>
+          {githubStatus === "success" && githubData && (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg">
+              <p className="text-xs text-emerald-400 font-medium mb-1">
+                GitHub Profile Analyzed
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {githubData.stats.totalRepos} repos, {githubData.stats.totalStars} stars
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {githubData.skillsDetected.length} skills detected
+              </p>
+              {githubData.stats.topRepo && (
+                <p className="text-xs text-muted-foreground">
+                  Top: {githubData.stats.topRepo}
+                </p>
+              )}
+            </div>
+          )}
+          {githubStatus === "error" && (
+            <p className="text-xs text-rose-500">{githubError}</p>
+          )}
         </div>
 
         {/* API Key */}
